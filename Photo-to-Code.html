@@ -1,0 +1,731 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Particle Memories</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #02040d;
+    color: white;
+    font-family: Arial, sans-serif;
+    overflow: hidden;
+    min-height: 100vh;
+}
+
+canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.header {
+    position: fixed;
+    top: 22px;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    z-index: 2;
+    width: 95%;
+    pointer-events: none;
+}
+
+.header h1 {
+    font-size: clamp(25px, 5vw, 45px);
+    letter-spacing: 6px;
+    font-weight: 900;
+    background: linear-gradient(90deg, #4de4ff, #ffffff, #a56cff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.header p {
+    margin-top: 9px;
+    font-size: 10px;
+    letter-spacing: 5px;
+    color: #8298c5;
+}
+
+.controls {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 5;
+
+    width: min(94%, 650px);
+    padding: 17px;
+
+    background: rgba(7, 13, 31, 0.88);
+    backdrop-filter: blur(20px);
+
+    border: 1px solid rgba(91, 177, 255, 0.25);
+    border-radius: 18px;
+
+    box-shadow: 0 0 40px rgba(34, 126, 255, 0.12);
+}
+
+.name-input {
+    width: 100%;
+    padding: 13px;
+
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(100,170,255,0.3);
+    border-radius: 10px;
+
+    color: white;
+    outline: none;
+    font-size: 15px;
+    text-align: center;
+
+    margin-bottom: 12px;
+}
+
+.name-input:focus {
+    border-color: #55caff;
+    box-shadow: 0 0 12px rgba(85,202,255,0.15);
+}
+
+.buttons {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 9px;
+}
+
+button {
+    padding: 11px 15px;
+
+    background: rgba(40, 115, 210, 0.16);
+    color: white;
+
+    border: 1px solid rgba(100,180,255,0.3);
+    border-radius: 10px;
+
+    font-size: 12px;
+    cursor: pointer;
+    transition: 0.25s;
+}
+
+button:hover {
+    background: rgba(45,145,255,0.35);
+    transform: translateY(-2px);
+    box-shadow: 0 0 15px rgba(70,170,255,0.2);
+}
+
+button:active {
+    transform: scale(0.96);
+}
+
+.primary {
+    background: linear-gradient(120deg, #147bdc, #7444db);
+    border: none;
+}
+
+#photoUpload {
+    display: none;
+}
+
+.status {
+    text-align: center;
+    font-size: 10px;
+    color: #8cadd8;
+    margin-top: 11px;
+    letter-spacing: 1px;
+}
+
+.footer {
+    position: fixed;
+    right: 15px;
+    bottom: 5px;
+    font-size: 9px;
+    color: #52617e;
+    z-index: 3;
+}
+
+@media(max-width: 600px) {
+
+    .header {
+        top: 20px;
+    }
+
+    .header h1 {
+        letter-spacing: 4px;
+    }
+
+    .header p {
+        font-size: 8px;
+        letter-spacing: 3px;
+    }
+
+    .controls {
+        bottom: 12px;
+        padding: 12px;
+    }
+
+    button {
+        padding: 10px 11px;
+        font-size: 10px;
+    }
+
+    .name-input {
+        padding: 11px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="canvas"></canvas>
+
+<!-- FIXED TITLE -->
+<div class="header">
+    <h1>Suprise For You</h1>
+    <p>A MEMORY MADE OF LIGHT</p>
+</div>
+
+<!-- CONTROLS -->
+<div class="controls">
+
+    <input
+        type="text"
+        id="nameInput"
+        class="name-input"
+        placeholder="Enter name for your artwork"
+        value="Enter Your Name"
+        maxlength="22"
+    >
+
+    <div class="buttons">
+
+        <button onclick="document.getElementById('photoUpload').click()">
+            📷 Upload Photo
+        </button>
+
+        <input
+            type="file"
+            id="photoUpload"
+            accept="image/*"
+        >
+
+        <button class="primary" id="refreshBtn">
+            ⟳ Refresh Artwork
+        </button>
+
+        <button id="replayBtn">
+            ✨ Replay
+        </button>
+
+        <button id="saveBtn">
+            ↓ Save
+        </button>
+
+    </div>
+
+    <div class="status" id="status">
+        YOUR PHOTO IS WAITING TO BECOME ART
+    </div>
+
+</div>
+
+<div class="footer">CREATED WITH PARTICLES ✦</div>
+
+<script>
+
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+const nameInput = document.getElementById("nameInput");
+const statusText = document.getElementById("status");
+
+let width;
+let height;
+let dpr;
+
+let particles = [];
+let stars = [];
+
+let photo = new Image();
+let photoLoaded = false;
+let animationFrame = null;
+
+let mouse = {
+    x: -1000,
+    y: -1000,
+    active: false
+};
+
+const offCanvas = document.createElement("canvas");
+const offCtx = offCanvas.getContext("2d", {
+    willReadFrequently: true
+});
+
+function resizeCanvas() {
+
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    width = window.innerWidth;
+    height = window.innerHeight;
+
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+
+    canvas.style.width = width + "px";
+    canvas.style.height = height + "px";
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    createStars();
+
+    if (photoLoaded) {
+        generateArtwork();
+    }
+}
+
+function createStars() {
+
+    stars = [];
+
+    const count = Math.min(
+        140,
+        Math.floor(width * height / 7000)
+    );
+
+    for (let i = 0; i < count; i++) {
+
+        stars.push({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            size: Math.random() * 1.5 + 0.3,
+            alpha: Math.random() * 0.7,
+            speed: Math.random() * 0.012 + 0.003
+        });
+    }
+}
+
+function drawStars() {
+
+    for (const star of stars) {
+
+        star.alpha += star.speed;
+
+        if (star.alpha > 0.9 || star.alpha < 0.1) {
+            star.speed *= -1;
+        }
+
+        ctx.beginPath();
+
+        ctx.arc(
+            star.x,
+            star.y,
+            star.size,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.fillStyle =
+            `rgba(150,200,255,${star.alpha})`;
+
+        ctx.fill();
+    }
+}
+
+// LOAD DEFAULT PHOTO
+function loadDefaultPhoto() {
+
+    photo.onload = () => {
+
+        photoLoaded = true;
+
+        generateArtwork();
+
+        statusText.textContent =
+            "PHOTO CONVERTED INTO PARTICLES";
+
+    };
+
+    photo.onerror = () => {
+
+        statusText.textContent =
+            "UPLOAD A PHOTO TO CREATE YOUR ARTWORK";
+
+        startAnimation();
+    };
+
+    photo.src = "photo.jpg";
+}
+
+// UPLOAD PHOTO
+function uploadPhoto(file) {
+
+    if (!file || !file.type.startsWith("image/")) {
+        return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = (event) => {
+
+        const newPhoto = new Image();
+
+        newPhoto.onload = () => {
+
+            photo = newPhoto;
+            photoLoaded = true;
+
+            generateArtwork();
+
+            statusText.textContent =
+                "NEW PHOTO CONVERTED INTO PARTICLES";
+        };
+
+        newPhoto.src = event.target.result;
+    };
+
+    reader.readAsDataURL(file);
+}
+
+// GENERATE PARTICLE ARTWORK
+function generateArtwork() {
+
+    if (!photoLoaded) return;
+
+    particles = [];
+
+    const isMobile = width < 600;
+
+    // Particle density
+    const gap = isMobile ? 3 : 2;
+
+    offCanvas.width = Math.round(width);
+    offCanvas.height = Math.round(height);
+
+    offCtx.clearRect(0, 0, width, height);
+
+    const maxWidth = width * 0.86;
+    const maxHeight = height * (isMobile ? 0.31 : 0.40);
+
+    const scale = Math.min(
+        maxWidth / photo.width,
+        maxHeight / photo.height
+    );
+
+    const imgWidth = photo.width * scale;
+    const imgHeight = photo.height * scale;
+
+    const imageX = (width - imgWidth) / 2;
+
+    const imageY =
+        height * (isMobile ? 0.45 : 0.47) - imgHeight / 2;
+
+    // DRAW PHOTO ON OFFSCREEN CANVAS
+    offCtx.drawImage(
+        photo,
+        imageX,
+        imageY,
+        imgWidth,
+        imgHeight
+    );
+
+    // DRAW NAME ABOVE PHOTO
+    const name = nameInput.value.trim() || "";
+
+    const fontSize = Math.min(
+        width * 0.105,
+        isMobile ? 37 : 65
+    );
+
+    offCtx.textAlign = "center";
+    offCtx.textBaseline = "middle";
+    offCtx.font = `bold ${fontSize}px Arial`;
+
+    offCtx.fillStyle = "#ffffff";
+
+    offCtx.shadowColor = "#38c9ff";
+    offCtx.shadowBlur = 15;
+
+    const nameY = Math.max(
+        fontSize + 10,
+        imageY - fontSize * 0.85
+    );
+
+    offCtx.fillText(
+        name.toUpperCase(),
+        width / 2,
+        nameY,
+        width * 0.9
+    );
+
+    offCtx.shadowBlur = 0;
+
+    // GET PIXEL DATA
+    const imageData = offCtx.getImageData(
+        0,
+        0,
+        width,
+        height
+    );
+
+    const data = imageData.data;
+
+    // CONVERT PIXELS INTO PARTICLES
+    for (let y = 0; y < height; y += gap) {
+
+        for (let x = 0; x < width; x += gap) {
+
+            const index =
+                (Math.floor(y) * width + Math.floor(x)) * 4;
+
+            const r = data[index];
+            const g = data[index + 1];
+            const b = data[index + 2];
+            const a = data[index + 3];
+
+            if (a < 90) continue;
+
+            const brightness = (r + g + b) / 3;
+
+            if (brightness < 7) continue;
+
+            // Slight variation creates a digital particle look
+            const color =
+                `rgb(${r},${g},${b})`;
+
+            const randomOffset = gap * 0.35;
+
+            particles.push({
+
+                // Start particles away from their final positions
+                x: Math.random() * width,
+                y: Math.random() * height,
+
+                targetX:
+                    x + (Math.random() - 0.5) * randomOffset,
+
+                targetY:
+                    y + (Math.random() - 0.5) * randomOffset,
+
+                vx: 0,
+                vy: 0,
+
+                color: color,
+
+                size:
+                    Math.random() * 0.65 +
+                    (isMobile ? 0.85 : 0.95),
+
+                delay: Math.random() * 90,
+
+                glow: Math.random() > 0.88
+            });
+        }
+    }
+
+    statusText.textContent =
+        "PARTICLES ARE ASSEMBLING YOUR ARTWORK";
+
+    startAnimation();
+}
+
+// ANIMATION
+function animate() {
+
+    animationFrame = requestAnimationFrame(animate);
+
+    ctx.fillStyle = "rgba(2,4,13,0.24)";
+    ctx.fillRect(0, 0, width, height);
+
+    drawStars();
+
+    for (const p of particles) {
+
+        if (p.delay > 0) {
+            p.delay--;
+            continue;
+        }
+
+        const dx = p.targetX - p.x;
+        const dy = p.targetY - p.y;
+
+        // Attraction force
+        p.vx += dx * 0.035;
+        p.vy += dy * 0.035;
+
+        // Mouse interaction
+        if (mouse.active) {
+
+            const mx = p.x - mouse.x;
+            const my = p.y - mouse.y;
+
+            const distance = Math.sqrt(
+                mx * mx + my * my
+            );
+
+            if (distance < 85 && distance > 0) {
+
+                const force = (85 - distance) / 85;
+
+                p.vx += (mx / distance) * force * 2.4;
+                p.vy += (my / distance) * force * 2.4;
+            }
+        }
+
+        // Friction
+        p.vx *= 0.79;
+        p.vy *= 0.79;
+
+        p.x += p.vx;
+        p.y += p.vy;
+
+        // Particle glow
+        if (p.glow) {
+
+            ctx.shadowBlur = 7;
+            ctx.shadowColor = p.color;
+
+        } else {
+
+            ctx.shadowBlur = 0;
+        }
+
+        ctx.fillStyle = p.color;
+
+        ctx.beginPath();
+
+        ctx.arc(
+            p.x,
+            p.y,
+            p.size,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.fill();
+    }
+
+    ctx.shadowBlur = 0;
+}
+
+function startAnimation() {
+
+    if (!animationFrame) {
+        animate();
+    }
+}
+
+// REFRESH ARTWORK BUTTON
+// Name changes only after clicking this button.
+document.getElementById("refreshBtn")
+.addEventListener("click", () => {
+
+    if (!photoLoaded) {
+
+        statusText.textContent =
+            "PLEASE UPLOAD A PHOTO FIRST";
+
+        return;
+    }
+
+    generateArtwork();
+
+});
+
+// REPLAY ANIMATION
+document.getElementById("replayBtn")
+.addEventListener("click", () => {
+
+    if (!photoLoaded) return;
+
+    generateArtwork();
+
+});
+
+// UPLOAD PHOTO
+document.getElementById("photoUpload")
+.addEventListener("change", (event) => {
+
+    const file = event.target.files[0];
+
+    if (file) {
+        uploadPhoto(file);
+    }
+
+    event.target.value = "";
+
+});
+
+// SAVE ARTWORK
+document.getElementById("saveBtn")
+.addEventListener("click", () => {
+
+    if (!photoLoaded || particles.length === 0) {
+
+        statusText.textContent =
+            "NO ARTWORK AVAILABLE TO SAVE";
+
+        return;
+    }
+
+    const link = document.createElement("a");
+
+    link.download =
+        (nameInput.value.trim() || "Enter Your Name") +
+        "-Particle-Artwork.png";
+
+    link.href = canvas.toDataURL("image/png");
+
+    link.click();
+
+});
+
+// MOUSE INTERACTION
+canvas.addEventListener("mousemove", (event) => {
+
+    mouse.x = event.clientX;
+    mouse.y = event.clientY;
+    mouse.active = true;
+
+});
+
+canvas.addEventListener("mouseleave", () => {
+    mouse.active = false;
+});
+
+// TOUCH INTERACTION
+canvas.addEventListener("touchmove", (event) => {
+
+    const touch = event.touches[0];
+
+    mouse.x = touch.clientX;
+    mouse.y = touch.clientY;
+    mouse.active = true;
+
+}, { passive: true });
+
+canvas.addEventListener("touchend", () => {
+    mouse.active = false;
+});
+
+// RESIZE
+window.addEventListener("resize", resizeCanvas);
+
+// START
+resizeCanvas();
+loadDefaultPhoto();
+
+</script>
+
+</body>
+</html>
